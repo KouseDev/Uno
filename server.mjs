@@ -12,7 +12,7 @@ function shuffle(cards){
   }
   return cards
 }
-const options={size:[5,6,7,9],time:[20,45,60,90],stack:[true,false],sum:[true,false],bonus:[true,false]}
+const options={size:[5,6,7,9],time:[20,45,60,90],stack:[true,false]}
 const wild=a=>a.n==='cor'||a.n==='+4'
 const attack=a=>a.n==='+2'||a.n==='+4'
 function start(r){
@@ -23,15 +23,15 @@ function start(r){
     cards.push({c:4,n:'cor'},{c:4,n:'+4'})
   }
   const deck=shuffle(cards.map((a,id)=>({...a,id})))
-  const tops=[0,1].map(()=>deck.splice(deck.findIndex(a=>typeof a.n==='number'),1)[0])
+  const top=deck.splice(deck.findIndex(a=>typeof a.n==='number'),1)[0]
   for(const p of r.players)p.hand=deck.splice(0,r.rules.size)
-  Object.assign(r,{deck,tops,used:[],phase:'play',dir:1,debt:0,pile:null,
-    turn:randomInt(r.players.length),message:'Escolha uma carta e depois uma pilha.'})
+  Object.assign(r,{deck,top,used:[],phase:'play',dir:1,debt:0,
+    turn:randomInt(r.players.length),message:'Combine a cor, o número ou a ação.'})
 }
-function legal(r,a,j){
-  const t=r.tops[j]
-  if(r.debt)return j===r.pile&&attack(a)&&Number(a.n)>=Number(t.n)
-  return wild(a)||a.c===t.c||a.n===t.n||(r.rules.sum&&a.n+t.n===10)
+function legal(r,a){
+  const t=r.top
+  if(r.debt)return attack(a)&&Number(a.n)>=Number(t.n)
+  return wild(a)||a.c===t.c||a.n===t.n
 }
 function draw(r,p){
   let count=0
@@ -43,17 +43,16 @@ function draw(r,p){
     count++
   }
   r.debt=0
-  r.pile=null
   return p.name+(count?' comprou '+count+(count===1?' carta.':' cartas.'):' passou.')
 }
 function play(r,p,b){
-  const j=b.pile,a=p.hand.find(x=>x.id===b.id)
-  check([0,1].includes(j)&&a&&legal(r,a,j))
+  const a=p.hand.find(x=>x.id===b.id)
+  check(a&&legal(r,a))
   if(wild(a))check([0,1,2,3].includes(b.color),'Escolha uma cor.')
   p.hand.splice(p.hand.indexOf(a),1)
-  const top=r.tops[j]
+  const top=r.top
   r.used.push(wild(top)?{...top,c:4}:top)
-  r.tops[j]=wild(a)?{...a,c:b.color}:a
+  r.top=wild(a)?{...a,c:b.color}:a
   r.message=p.name+' jogou '+a.n+'.'
   if(!p.hand.length){
     r.phase='end'
@@ -65,7 +64,6 @@ function play(r,p,b){
   let steps=1
   if(attack(a)){
     r.debt+=Number(a.n)
-    r.pile=j
     if(!r.rules.stack){
       r.message+=' '+draw(r,r.players[next(r)])
       steps=2
@@ -77,9 +75,6 @@ function play(r,p,b){
   }else if(a.n==='bloquear'){
     r.message=p.name+' bloqueou '+r.players[next(r)].name+'.'
     steps=2
-  }else if(r.rules.bonus&&typeof a.n==='number'&&r.tops[1-j].n===a.n){
-    steps=0
-    r.message+=' Dupla! Joga de novo.'
   }
   advance(r,steps)
 }
@@ -117,7 +112,7 @@ function action(b){
     if(b.op==='create'){
       check(rooms.size<2000,'Servidor cheio.')
       do{code=Array.from({length:5},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[randomInt(32)]).join('')}while(rooms.has(code))
-      r={players:[],phase:'wait',version:0,rules:{size:7,time:45,stack:true,sum:true,bonus:true}}
+      r={players:[],phase:'wait',version:0,rules:{size:7,time:45,stack:true}}
       rooms.set(code,r)
     }
     check(r,'Sala não encontrada.')
@@ -174,8 +169,8 @@ function action(b){
       }
     }
   }
-  const hand=p.hand.map(a=>({...a,targets:r.phase==='play'&&i===r.turn?[0,1].filter(j=>legal(r,a,j)):[]}))
-  return {rules:r.rules,dir:r.dir,debt:r.debt,pile:r.pile,phase:r.phase,version:r.version,me:i,hand,tops:r.tops,turn:r.turn,message:r.message,
+  const hand=p.hand.map(a=>({...a,playable:r.phase==='play'&&i===r.turn&&legal(r,a)}))
+  return {rules:r.rules,dir:r.dir,debt:r.debt,phase:r.phase,version:r.version,me:i,hand,top:r.top,turn:r.turn,message:r.message,
     seconds:Math.ceil((r.deadline-now)/1000),stock:(r.deck?.length||0)+(r.used?.length||0),
     players:r.players.map(x=>({name:x.name,count:x.hand.length,online:online(x)}))}
 }

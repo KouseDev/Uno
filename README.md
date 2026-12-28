@@ -12,16 +12,14 @@ Na rede local, abra pelo IP do computador que roda o servidor antes de copiar o 
 
 O anfitrião configura a sala antes de iniciar e pode mudar as regras na revanche. Por padrão, cada pessoa recebe 7 cartas e tem 45 segundos por turno. As opções são 5, 6, 7 ou 9 cartas e 20, 45, 60 ou 90 segundos.
 
-Toque em uma carta e em uma das duas pilhas destacadas. Combine a cor, o número ou a ação. Comprar encerra o turno. Quem descartar a última carta vence imediatamente.
+Toque em uma carta destacada para jogá-la na única pilha de descarte. Combine a cor, o número ou a ação. Comprar encerra o turno. Quem descartar a última carta vence imediatamente.
 
-- **Soma 10** permite combinar dois números cuja soma seja 10.
-- **Dupla** concede outra jogada ao igualar os números do topo.
 - **Inverter** muda a ordem da mesa. Com dois jogadores, dá outra vez a quem jogou.
 - **Bloquear** pula a próxima pessoa.
-- **Trocar de cor** e **+4** permitem escolher uma cor para aquela pilha.
-- **+2** e **+4** obrigam a próxima pessoa a comprar e perder a vez. Com acúmulo ativo, ela pode repassar a compra jogando uma carta de compra igual ou maior na mesma pilha. O tempo esgotado cobra a compra pendente automaticamente.
+- **Trocar de cor** e **+4** permitem escolher a próxima cor.
+- **+2** e **+4** obrigam a próxima pessoa a comprar e perder a vez. Com acúmulo ativo, ela pode repassar a compra jogando uma carta de compra igual ou maior. O tempo esgotado cobra a compra pendente automaticamente.
 
-Soma 10, Dupla e acúmulo começam ligados e podem ser desativados separadamente.
+O acúmulo começa ligado e pode ser desativado pelo anfitrião.
 
 Atualizar a mesma aba recupera a sessão. Após 30 segundos de ausência do anfitrião, outro jogador conectado assume. Na revanche entram os presentes.
 
@@ -33,4 +31,4 @@ As salas ficam na memória e desaparecem ao reiniciar o processo ou após 30 min
 
 ## Testar
 
-Execute `npm test`. O teste inicia um servidor temporário e simula uma partida com seis sessões independentes. Sem dependências externas.
+Execute `npm test`. O teste inicia um servidor temporário e simula oito partidas com seis sessões independentes. Sem dependências externas.
