@@ -25,9 +25,11 @@ try{
  let s=await call('state',host)
  assert.equal(s.players.length,6)
  assert((await call('start',{...seats[1],version:s.version})).error)
+ assert.deepEqual(Object.keys(s.rules).sort(),['size','stack','time'])
+ for(const key of ['sum','bonus'])assert((await call('rule',{...host,key,value:true,version:s.version})).error)
  const seen=new Set()
  for(const stack of [true,false]){
-  for(const [key,value] of Object.entries({size:9,time:60,sum:stack,bonus:stack,stack})){
+  for(const [key,value] of Object.entries({size:9,time:60,stack})){
    const body={key,value,version:s.version}
    assert((await call('rule',{...seats[1],...body})).error)
    s=await call('rule',{...host,...body})
@@ -36,6 +38,9 @@ try{
   for(let round=0;round<4;round++){
    s=await call('start',{...host,version:s.version})
    assert.equal(s.hand.length,9)
+   assert.equal(s.stock,104-6*9-1)
+   assert.equal(typeof s.top.n,'number')
+   assert(!('tops' in s))
    assert.deepEqual(s.hand,(await call('state',host)).hand)
    assert(!s.players.some(p=>p.token||p.hand))
    assert((await call('draw',{...seats[(s.turn+1)%6],version:s.version})).error)
@@ -44,15 +49,15 @@ try{
     const user=seats[s.turn]
     s=await call('state',user)
     for(const a of s.hand){
-     const valid=[0,1].filter(i=>{
-      const t=s.tops[i]
-      if(s.debt)return i===s.pile&&['+2','+4'].includes(a.n)&&Number(a.n)>=Number(t.n)
-      return a.c===4||a.c===t.c||a.n===t.n||(s.rules.sum&&a.n+t.n===10)
-     })
-     assert.deepEqual(a.targets,valid)
+     const t=s.top
+     const valid=s.debt?['+2','+4'].includes(a.n)&&Number(a.n)>=Number(t.n)
+       :a.c===4||a.c===t.c||a.n===t.n
+     assert.equal(a.playable,valid)
     }
-    const a=s.hand.find(x=>x.targets.length&&typeof x.n==='string')||s.hand.find(x=>x.targets.length)
-    const pile=a?.targets[0],prev=s,body={...user,version:s.version,id:a?.id,pile}
+    const invalid=s.hand.find(x=>!x.playable)
+    if(invalid)assert((await call('play',{...user,version:s.version,id:invalid.id,color:2})).error)
+    const a=s.hand.find(x=>x.playable&&typeof x.n==='string')||s.hand.find(x=>x.playable)
+    const prev=s,body={...user,version:s.version,id:a?.id}
     if(a?.c===4)assert((await call('play',{...body,color:9})).error)
     s=await call(a?'play':'draw',{...body,color:2})
     assert(!s.error,s.error)
@@ -60,7 +65,7 @@ try{
     let steps=1
     if(a){
      seen.add(a.n)
-     assert.equal(s.tops[pile].c,a.c===4?2:a.c)
+     assert.equal(s.top.c,a.c===4?2:a.c)
      assert.equal(s.dir,a.n==='inverter'?-prev.dir:prev.dir)
      if(['+2','+4'].includes(a.n)){
       if(stack)assert.equal(s.debt,prev.debt+Number(a.n))
@@ -71,7 +76,6 @@ try{
       }
      }
      if(a.n==='bloquear')steps=2
-     if(s.rules.bonus&&typeof a.n==='number'&&a.n===s.tops[1-pile].n)steps=0
     }else{
      assert.equal(s.debt,0)
      assert.equal(s.hand.length,prev.hand.length+Math.min(prev.stock,prev.debt||1))
