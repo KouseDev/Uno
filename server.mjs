@@ -12,10 +12,80 @@ function shuffle(cards){
   }
   return cards
 }
+const options={size:[5,6,7,9],time:[20,45,60,90],stack:[true,false],sum:[true,false],bonus:[true,false]}
+const wild=a=>a.n==='cor'||a.n==='+4'
+const attack=a=>a.n==='+2'||a.n==='+4'
 function start(r){
-  const deck=shuffle(Array.from({length:72},(_,id)=>({id,c:Math.floor(id/9)%4,n:id%9+1})))
-  for(const p of r.players)p.hand=deck.splice(0,6)
-  Object.assign(r,{deck,tops:deck.splice(0,2),used:[],phase:'play',turn:randomInt(r.players.length),message:'Escolha uma carta e depois uma pilha.'})
+  const cards=[]
+  for(let c=0;c<4;c++){
+    for(let copy=0;copy<2;copy++)
+      for(const n of [1,2,3,4,5,6,7,8,9,'+2','inverter','bloquear'])cards.push({c,n})
+    cards.push({c:4,n:'cor'},{c:4,n:'+4'})
+  }
+  const deck=shuffle(cards.map((a,id)=>({...a,id})))
+  const tops=[0,1].map(()=>deck.splice(deck.findIndex(a=>typeof a.n==='number'),1)[0])
+  for(const p of r.players)p.hand=deck.splice(0,r.rules.size)
+  Object.assign(r,{deck,tops,used:[],phase:'play',dir:1,debt:0,pile:null,
+    turn:randomInt(r.players.length),message:'Escolha uma carta e depois uma pilha.'})
+}
+function legal(r,a,j){
+  const t=r.tops[j]
+  if(r.debt)return j===r.pile&&attack(a)&&Number(a.n)>=Number(t.n)
+  return wild(a)||a.c===t.c||a.n===t.n||(r.rules.sum&&a.n+t.n===10)
+}
+function draw(r,p){
+  let count=0
+  const amount=r.debt||1
+  while(count<amount){
+    if(!r.deck.length)r.deck=shuffle(r.used.splice(0))
+    if(!r.deck.length)break
+    p.hand.push(r.deck.pop())
+    count++
+  }
+  r.debt=0
+  r.pile=null
+  return p.name+(count?' comprou '+count+(count===1?' carta.':' cartas.'):' passou.')
+}
+function play(r,p,b){
+  const j=b.pile,a=p.hand.find(x=>x.id===b.id)
+  check([0,1].includes(j)&&a&&legal(r,a,j))
+  if(wild(a))check([0,1,2,3].includes(b.color),'Escolha uma cor.')
+  p.hand.splice(p.hand.indexOf(a),1)
+  const top=r.tops[j]
+  r.used.push(wild(top)?{...top,c:4}:top)
+  r.tops[j]=wild(a)?{...a,c:b.color}:a
+  r.message=p.name+' jogou '+a.n+'.'
+  if(!p.hand.length){
+    r.phase='end'
+    r.message=p.name+' venceu!'
+    r.debt=0
+    r.version++
+    return
+  }
+  let steps=1
+  if(attack(a)){
+    r.debt+=Number(a.n)
+    r.pile=j
+    if(!r.rules.stack){
+      r.message+=' '+draw(r,r.players[next(r)])
+      steps=2
+    }
+  }else if(a.n==='inverter'){
+    r.dir*=-1
+    r.message=p.name+' inverteu o sentido.'
+    if(r.players.length===2)steps=0
+  }else if(a.n==='bloquear'){
+    r.message=p.name+' bloqueou '+r.players[next(r)].name+'.'
+    steps=2
+  }else if(r.rules.bonus&&typeof a.n==='number'&&r.tops[1-j].n===a.n){
+    steps=0
+    r.message+=' Dupla! Joga de novo.'
+  }
+  advance(r,steps)
+}
+function next(r,steps=1){
+  const n=r.players.length
+  return (r.turn+steps*r.dir+n)%n
 }
 const online=p=>Date.now()-p.seen<12000
 function maintain(r){
@@ -29,13 +99,13 @@ function maintain(r){
     }
   }
   if(r.phase==='play'&&Date.now()>r.deadline){
-    r.message=r.players[r.turn].name+' perdeu a vez por tempo.'
+    r.message=r.debt?draw(r,r.players[r.turn]):r.players[r.turn].name+' perdeu a vez por tempo.'
     advance(r)
   }
 }
-function advance(r,again=false){
-  if(!again)r.turn=(r.turn+1)%r.players.length
-  r.deadline=Date.now()+45000
+function advance(r,steps=1){
+  r.turn=next(r,steps)
+  r.deadline=Date.now()+r.rules.time*1000
   r.version++
 }
 function action(b){
@@ -47,7 +117,7 @@ function action(b){
     if(b.op==='create'){
       check(rooms.size<2000,'Servidor cheio.')
       do{code=Array.from({length:5},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[randomInt(32)]).join('')}while(rooms.has(code))
-      r={players:[],phase:'wait',version:0}
+      r={players:[],phase:'wait',version:0,rules:{size:7,time:45,stack:true,sum:true,bonus:true}}
       rooms.set(code,r)
     }
     check(r,'Sala não encontrada.')
@@ -73,9 +143,9 @@ function action(b){
       r.deck=shuffle(r.deck.concat(p.hand))
       if(ps.length===1){r.phase='wait';ps[0].hand=[]}
       else{
-        r.turn=current===p?i%ps.length:ps.indexOf(current)
+        r.turn=current===p?(i+ps.length+(r.dir===1?0:-1))%ps.length:ps.indexOf(current)
         r.message=p.name+' saiu.'
-        if(current===p)advance(r,true)
+        if(current===p)advance(r,0)
       }
     }
     r.version++
@@ -83,36 +153,30 @@ function action(b){
   }
   if(b.op!=='state'){
     check(b.version===r.version,'A mesa mudou. Tente novamente.')
-    if(b.op==='start'){
+    if(b.op==='rule'){
+      check(i===0&&r.phase!=='play'&&typeof b.key==='string'&&Object.hasOwn(options,b.key)&&options[b.key].includes(b.value))
+      r.rules[b.key]=b.value
+      r.version++
+    }else if(b.op==='start'){
       check(i===0&&r.phase!=='play')
+      check(ps.filter(online).length>=2,'Aguarde mais um jogador.')
       r.players=ps.filter(online)
-      check(r.players.length>=2,'Aguarde mais um jogador.')
       start(r)
-      advance(r,true)
+      advance(r,0)
     }else{
       check(r.phase==='play'&&i===r.turn,'Aguarde sua vez.')
-      let again=false
       if(b.op==='draw'){
-        if(!r.deck.length)r.deck=shuffle(r.used.splice(0))
-        const card=r.deck.pop()
-        if(card)p.hand.push(card)
-        r.message=p.name+(card?' comprou uma carta.':' passou.')
+        r.message=draw(r,p)
+        advance(r)
       }else{
-        check(b.op==='play'&&[0,1].includes(b.pile))
-        const card=p.hand.find(x=>x.id===b.id),top=r.tops[b.pile]
-        check(card&&(card.c===top.c||card.n===top.n||card.n+top.n===10))
-        p.hand.splice(p.hand.indexOf(card),1)
-        r.used.push(top)
-        r.tops[b.pile]=card
-        again=r.tops[0].n===r.tops[1].n
-        r.message=p.name+' jogou '+card.n+(again?' • Dupla! Joga de novo.':'.')
-        if(!p.hand.length){r.phase='end';r.message=p.name+' venceu!'}
+        check(b.op==='play')
+        play(r,p,b)
       }
-      advance(r,again)
     }
   }
-  return {phase:r.phase,version:r.version,me:i,hand:p.hand,tops:r.tops,turn:r.turn,message:r.message,
-    seconds:Math.ceil((r.deadline-now)/1000),stock:r.deck?.length||r.used?.length,
+  const hand=p.hand.map(a=>({...a,targets:r.phase==='play'&&i===r.turn?[0,1].filter(j=>legal(r,a,j)):[]}))
+  return {rules:r.rules,dir:r.dir,debt:r.debt,pile:r.pile,phase:r.phase,version:r.version,me:i,hand,tops:r.tops,turn:r.turn,message:r.message,
+    seconds:Math.ceil((r.deadline-now)/1000),stock:(r.deck?.length||0)+(r.used?.length||0),
     players:r.players.map(x=>({name:x.name,count:x.hand.length,online:online(x)}))}
 }
 setInterval(()=>{
