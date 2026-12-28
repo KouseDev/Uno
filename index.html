@@ -54,8 +54,6 @@ input::placeholder{color:#948ca7;font-weight:400;letter-spacing:0;text-transform
 .hand .card{width:clamp(58px,8vw,96px)}
 .card:disabled{opacity:1}
 .hand .card:disabled{filter:brightness(.62)}
-.card.selected,.target{outline:3px solid #b0ff73;outline-offset:3px}
-.hand .selected:enabled{transform:translateY(-12px)}
 dialog{width:min(440px,94%)}
 dialog::backdrop{background:#080512cc}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#faf7ff;color:#201630;padding:12px 22px;border-radius:18px;text-align:center;z-index:3}
@@ -71,24 +69,24 @@ dialog::backdrop{background:#080512cc}
 #picker section button{background:var(--paint);color:#181426;padding:14px 6px}
 .board .debt{color:#ffcd54;font-weight:bold}
 .board .hint{font-size:14px}
-.table .target{cursor:pointer}
 .hand .card:disabled{filter:brightness(.76)}
+.hand .card:enabled{outline:2px solid #adff72;outline-offset:1px}
+.hand .card:enabled:hover{transform:translateY(-6px)}
 </style>
 <header><strong><span>✦</span> DUPLA</strong><button class="quiet" onclick="document.querySelector('dialog').showModal()">? Como jogar</button></header>
 <main></main><div id="toast" role="status"></div>
 <dialog><small>Regras da mesa</small><h2>Como jogar</h2>
-<p>Vence quem esvaziar a mão. Toque em uma carta e depois em uma das pilhas destacadas. Combine a cor, o número ou a ação. Comprar encerra sua vez.</p>
+<p>Vence quem esvaziar a mão. Toque em uma carta válida para jogar direto no descarte. Combine a cor, o número ou a ação. Comprar encerra sua vez.</p>
 <p><em>⇄ Inverter</em> muda o sentido. Com dois jogadores, você joga de novo. <em>⊘ Bloquear</em> pula a próxima pessoa.</p>
-<p><em>✤ Trocar de cor</em> e <em>+4</em> permitem escolher uma nova cor só para a pilha escolhida.</p>
-<p><em>+2 e +4</em> fazem a próxima pessoa comprar e perder a vez. Com acúmulo, responda na mesma pilha com valor igual ou maior. Se o tempo acabar, a compra é automática.</p>
-<p>Com <em>Soma 10</em>, um 3 pode cobrir qualquer 7. Com <em>Dupla</em>, igualar os números do topo dá outra jogada. A última carta encerra a partida imediatamente.</p>
+<p><em>✤ Trocar de cor</em> e <em>+4</em> permitem escolher a próxima cor.</p>
+<p><em>+2 e +4</em> fazem a próxima pessoa comprar e perder a vez. Com acúmulo, responda com uma carta de compra de valor igual ou maior. Se o tempo acabar, a compra é automática.</p>
 <button class="primary" onclick="this.parentNode.close()">Entendi</button></dialog>
 <dialog id="picker"><small>Coringa</small><h2>Escolha a cor</h2><section></section><button onclick="picker.close()">Voltar</button></dialog>
 <script>
 const main=document.querySelector('main'), toast=document.querySelector('#toast')
 const invite=new URLSearchParams(location.search).get('sala')?.toUpperCase()
 const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-let session=JSON.parse(sessionStorage.getItem('dupla')||'null'),s,selected,busy=false,timer,last=''
+let session=JSON.parse(sessionStorage.getItem('dupla')||'null'),s,busy=false,timer,last=''
 if(invite&&invite!==session?.code)session=null
 function note(t){toast.textContent=t;clearTimeout(timer);timer=setTimeout(()=>toast.textContent='',3000)}
 const colors=['Rosa','Azul','Amarelo','Lilás','Coringa']
@@ -99,21 +97,21 @@ function card(a,attr='',extra=''){
  return `<${tag} aria-label="${label}" title="${label}" class="card c${a.c} ${extra} ${typeof a.n==='string'?'special':''}" ${attr}><i>${icon}</i><b>${marks[a.n]||a.n}</b><i>${icon}</i></${tag}>`
 }
 const picker=document.querySelector('#picker')
-function place(pile){
- const a=s.hand.find(a=>a.id===selected)
- if(!a?.targets.includes(pile))return
- if(a.c!==4)return send('play',{id:selected,pile})
+function place(id){
+ const a=s.hand.find(a=>a.id===id)
+ if(!a?.playable)return
+ if(a.c!==4)return send('play',{id})
  picker.querySelector('section').innerHTML=colors.slice(0,4).map((name,color)=>
-  `<button class="c${color}" onclick="picker.close();send('play',{id:selected,pile:${pile},color:${color}})">${icons[color]} ${name}</button>`).join('')
+  `<button class="c${color}" onclick="picker.close();send('play',{id:${id},color:${color}})">${icons[color]} ${name}</button>`).join('')
  picker.showModal()
 }
 function settings(){
- const opts={size:['Cartas iniciais',5,6,7,9],time:['Tempo por vez',20,45,60,90],stack:['Acumular +2 e +4',true,false],sum:['Soma 10',true,false],bonus:['Dupla • jogar de novo',true,false]}
+ const opts={size:['Cartas iniciais',5,6,7,9],time:['Tempo por vez',20,45,60,90],stack:['Acumular +2 e +4',true,false]}
  return '<div class="rules">'+Object.entries(opts).map(([key,[title,...values]])=>
   `<div><span>${title}</span><div>${values.map(v=>`<button ${s.me!==0?'disabled':''} aria-pressed="${s.rules[key]===v}" onclick="send('rule',{key:'${key}',value:${v}})">${v===true?'Sim':v===false?'Não':v+(key==='time'?'s':'')}</button>`).join('')}</div></div>`).join('')+'</div>'
 }
 function home(){
- main.innerHTML=`<div class="home"><div class="hero"><div class="art">${card({c:0,n:'inverter'})+card({c:4,n:'+4'})+card({c:2,n:7})}</div><h1>DUPLA</h1><p>Duas pilhas. Cinco poderes. Suas regras.</p></div>
+ main.innerHTML=`<div class="home"><div class="hero"><div class="art">${card({c:0,n:'inverter'})+card({c:4,n:'+4'})+card({c:2,n:7})}</div><h1>DUPLA</h1><p>Combine as cartas e esvazie sua mão primeiro.</p></div>
  <section class="panel"><small>Online • 2 a 6 jogadores</small><h2>Bora jogar?</h2><label for="nick">Seu apelido</label><input id="nick" placeholder="Como vão te chamar?" maxlength="16" autocomplete="off">
  <button class="primary" onclick="enter('create')">Criar sala</button><div class="divider">ou entre com um código</div>
  <div class="row"><input id="code" aria-label="Código" placeholder="Código" maxlength="5"><button onclick="enter('join')">Entrar</button></div></section></div>`
@@ -121,7 +119,7 @@ function home(){
 }
 function enter(op){send(op,{name:document.querySelector('#nick').value,code:document.querySelector('#code').value.trim()})}
 function reset(){
- sessionStorage.removeItem('dupla');session=s=selected=null;last='';history.replaceState(null,'','/');home()
+ sessionStorage.removeItem('dupla');session=s=null;last='';history.replaceState(null,'','/');home()
  document.querySelector('#code').value=''
 }
 async function send(op,data={}){
@@ -133,7 +131,7 @@ async function send(op,data={}){
  if(result.error){if(result.error==='Sessão encerrada.')reset();note(result.error);return}
  if(op==='leave'){reset();return}
  if(result.token){session=result;sessionStorage.setItem('dupla',JSON.stringify(session));busy=false;return setTimeout(()=>send('state'),0)}
- if(s?.version!==result.version){selected=null;picker.close()}
+ if(s?.version!==result.version)picker.close()
  s=result;render()
  }catch{note('Sem conexão. Tente novamente.')}finally{busy=false}
 }
@@ -141,9 +139,8 @@ async function copyLink(){
  const url=location.origin+'/?sala='+session.code
  try{await navigator.clipboard.writeText(url);note('Convite copiado!')}catch{prompt('Copie o convite',url)}
 }
-function pick(id){selected=selected===id?null:id;render()}
 function render(){
- const key=JSON.stringify([s.version,s.players,selected])
+ const key=JSON.stringify([s.version,s.players])
  if(key===last){const clock=document.querySelector('#clock');if(clock)clock.textContent=s.seconds;return}
  last=key
  const playing=s.phase==='play',mine=s.turn===s.me
@@ -156,16 +153,16 @@ function render(){
  ${s.me===0?'<button class="primary" onclick="send(\'start\')">'+(s.phase==='end'?'Jogar novamente':'Iniciar partida')+'</button>':'<p>Aguarde o anfitrião iniciar.</p>'}<p>${leave}</p></section>`
  return
  }
- const chosen=s.hand.find(x=>x.id===selected)
 
- main.innerHTML=`<section class="board"><div class="row"><small>Sala ${session.code}</small>${leave}</div><p class="hint">${s.dir===1?'→ Ordem normal':'← Ordem invertida'} · ${s.rules.stack?'Acúmulo ligado':'Sem acúmulo'}${s.rules.bonus?' · Dupla ativa':''}</p>${players}
+ main.innerHTML=`<section class="board"><div class="row"><small>Sala ${session.code}</small>${leave}</div><p class="hint">${s.dir===1?'→ Ordem normal':'← Ordem invertida'} · ${s.rules.stack?'Acúmulo ligado':'Sem acúmulo'}</p>${players}
  <h2>${mine?'Sua vez':'Vez de '+esc(s.players[s.turn].name)} · <span id="clock">${s.seconds}</span>s</h2>
- <p>${esc(s.message)}</p>${s.debt?'<p class="debt">Compra de '+s.debt+' • '+(s.tops[s.pile].n==='+4'?'Responda com +4':'Responda com +2 ou +4')+' ou compre.</p>':''}<div class="row table">
+ <p>${esc(s.message)}</p>${s.debt?'<p class="debt">Compra de '+s.debt+' • '+(s.top.n==='+4'?'Responda com +4':'Responda com +2 ou +4')+' ou compre.</p>':''}<div class="row table">
  <button class="card stock" onclick="send('draw')" ${mine?'':'disabled'}><span>${s.debt||s.stock?'Comprar':'Passar'}<br>${s.debt?'+'+s.debt:s.stock}</span></button>
- ${s.tops.map((t,i)=>chosen?.targets.includes(i)?card(t,`onclick="place(${i})"`,'target'):card(t,'disabled')).join('')}</div>
- <small>${chosen?'Toque na pilha destacada':'Sua mão • '+s.hand.length}</small>
- <div class="hand">${s.hand.map(a=>card(a,mine&&a.targets.length?'onclick="pick('+a.id+')"':'disabled',a===chosen?'selected':'')).join('')}</div>
- <p>⇄ Inverter · ⊘ Bloquear · ✤ Trocar de cor${s.rules.sum?' · Soma 10 ativa':''}</p></section>`
+ ${card(s.top,'disabled')}</div>
+ <small>Sua mão • ${s.hand.length}</small>
+ ${mine?'<p class="hint">'+(s.hand.some(a=>a.playable)?'Toque em uma carta destacada para jogar.':s.stock?'Sem jogada disponível. Toque em Comprar.':'Toque em Passar.')+'</p>':''}
+ <div class="hand">${s.hand.map(a=>card(a,mine&&a.playable?'onclick="place('+a.id+')"':'disabled')).join('')}</div>
+ <p>⇄ Inverter · ⊘ Bloquear · ✤ Trocar de cor</p></section>`
 }
 if(session)send('state');else home()
 setInterval(()=>{if(session)send('state')},1200)
